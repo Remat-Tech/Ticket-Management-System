@@ -2,6 +2,7 @@
 import { escapeHtml } from '../shared/config.js';
 import { handleAuthExpired, wireSignOutEverywhere } from '../shared/session.js';
 import { renderAttachmentChips } from '../shared/attachments.js';
+import { clearValueSkeletons, setDetailSkeleton, showValueSkeletons } from '../shared/skeleton.js';
 import { applyUnreadBadges, startMessageNotifier } from '../shared/notifications.js';
 import { showCurrentStepPill } from '../shared/step-pills.js';
 import {
@@ -451,6 +452,8 @@ if (dash) {
   // resolves (and on failure, which lands on the empty state).
   function bootstrapPortal() {
     var empty = document.getElementById('portalEmpty');
+    setDetailSkeleton(document.getElementById('portalSkeleton'), false);
+    clearValueSkeletons(['profileTicketCount']);
     if (!all.length) {
       dash.style.display = 'none';
       if (empty) empty.style.display = 'block';
@@ -465,6 +468,11 @@ if (dash) {
     showTicketDetails(latest);
     renderHistoryList();
   }
+
+  // Skeleton screen until the tickets arrive (see js/shared/skeleton.js);
+  // the detail card itself stays hidden so its template text never shows.
+  setDetailSkeleton(document.getElementById('portalSkeleton'), true, 6);
+  showValueSkeletons(['profileTicketCount']);
 
   withDirectories(function () {
     if (!portalUser || !portalUser.id) { bootstrapPortal(); return; }
