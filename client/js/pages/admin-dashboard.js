@@ -4,6 +4,9 @@ import { authHeaders, clearSession, handleAuthExpired, readSession, wireSignOutE
 import { loadAgents, refreshAgentDirectory } from '../shared/agents.js';
 import { downloadReportFile, renderAttachmentChips } from '../shared/attachments.js';
 import { postInternalNote } from '../shared/comments.js';
+import {
+  clearListSkeleton, clearValueSkeletons, setDetailSkeleton, showListSkeleton, showValueSkeletons
+} from '../shared/skeleton.js';
 import { startMessageNotifier } from '../shared/notifications.js';
 import {
   QUEUE_PAGE_SIZE, agentNameForId, assignTicket, clearPanelError, debounce, fetchIncomingTickets,
@@ -250,6 +253,7 @@ function startAdminDashboard() {
       var dash = document.getElementById('adminDash');
       var t = currentAdminTicket();
       if (!t) { dash.style.display = 'none'; syncDetailCard(); return; }
+      setDetailSkeleton(document.getElementById('adminDashSkeleton'), false);
       dash.style.display = 'block';
       syncDetailCard();
       closeAdminAssignPanel();
@@ -425,7 +429,7 @@ function startAdminDashboard() {
     // load-error states. On the Incoming tab nothing may be selected yet, so
     // the card hides rather than showing up blank.
     function syncDetailCard() {
-      var shown = ['adminDash', 'adminQueueEmpty', 'adminQueueLoadError'].some(function (id) {
+      var shown = ['adminDashSkeleton', 'adminDash', 'adminQueueEmpty', 'adminQueueLoadError'].some(function (id) {
         return document.getElementById(id).style.display === 'block';
       });
       document.getElementById('adminDetailCard').style.display = shown ? '' : 'none';
@@ -439,6 +443,32 @@ function startAdminDashboard() {
     var adminKnownSignature = {};
     var adminQueueSeq = 0; // only the newest page request gets shown
     var adminQueueLoaded = false;
+
+    // Skeleton screens for the first load (see js/shared/skeleton.js): the
+    // detail card, both ticket lists and any count that hasn't come back
+    // yet. The Incoming list and counts are replaced by renderIncoming()
+    // whenever that request lands, so turning this off leaves them alone.
+    var ADMIN_STAT_IDS = [
+      'adminStatOpen', 'adminStatCritical', 'adminStatSlaBreached', 'adminStatUnassigned',
+      'adminStatResolved', 'adminSidebarTicketCount'
+    ];
+    var ADMIN_INCOMING_IDS = ['adminIncomingUnassigned', 'adminIncomingOldest', 'adminIncomingEscalated'];
+    function setAdminLoading(on) {
+      var queueListEl = document.getElementById('adminQueueList');
+      setDetailSkeleton(document.getElementById('adminDashSkeleton'), on, 6);
+      if (on) {
+        showListSkeleton(queueListEl, 5);
+        if (!adminStats) showValueSkeletons(ADMIN_STAT_IDS);
+        if (!adminIncomingCounts) {
+          showListSkeleton(document.getElementById('adminIncomingList'), 3);
+          showValueSkeletons(ADMIN_INCOMING_IDS);
+        }
+      } else {
+        clearListSkeleton(queueListEl);
+        clearValueSkeletons(ADMIN_STAT_IDS);
+      }
+      syncDetailCard();
+    }
 
     function loadAdminStats() {
       fetchTicketStats(function (stats) {
@@ -480,6 +510,7 @@ function startAdminDashboard() {
       });
       adminTickets = rows;
       adminQueueTotal = total;
+      if (!adminQueueLoaded) setAdminLoading(false);
       adminQueueLoaded = true;
 
       var detailChanged = syncAdminSelection();
@@ -626,6 +657,7 @@ function startAdminDashboard() {
           : counts ? 'None' : '—';
 
       var listEl = document.getElementById('adminIncomingList');
+      clearListSkeleton(listEl);
       var moreEl = document.getElementById('adminIncomingMore');
       listEl.innerHTML = '';
       moreEl.style.display = 'none';
@@ -677,6 +709,10 @@ function startAdminDashboard() {
     // named function so the Retry button (shown on the failed-load state)
     // can call it again.
     function loadAdminConsole() {
+      if (!adminQueueLoaded) {
+        document.getElementById('adminQueueLoadError').style.display = 'none';
+        setAdminLoading(true);
+      }
       withDirectories(function () {
         var seq = ++adminQueueSeq;
         populateAssigneeFilter();
@@ -686,7 +722,9 @@ function startAdminDashboard() {
           if (seq === adminQueueSeq) applyAdminPage(rows, total);
         }, function (err) {
           if (err && err.status === 401 && handleAuthExpired()) return;
-          if (!adminQueueLoaded) showAdminQueueState(true);
+          if (adminQueueLoaded) return;
+          setAdminLoading(false);
+          showAdminQueueState(true);
         });
       });
     }

@@ -60,8 +60,12 @@
           <a class="btn-amber" style="display:inline-block;width:auto;text-decoration:none;padding:14px 28px;" href="ticket.html">Create a ticket →</a>
         </div>
 
-        <!-- Selected ticket detail (defaults to the latest ticket) -->
-        <div class="dash show" id="dash">
+        <!-- First-load placeholder, filled by js/shared/skeleton.js -->
+        <div id="portalSkeleton" style="display:none;"></div>
+
+        <!-- Selected ticket detail (defaults to the latest ticket). Hidden
+             until the tickets load; bootstrapPortal() shows it. -->
+        <div class="dash show" id="dash" style="display:none;">
           <div class="dash-head">
             <div>
               <p class="dash-id" id="dashId">TKT-2026-000000</p>

@@ -4,6 +4,9 @@ import { clearSession, handleAuthExpired, readSession, wireSignOutEverywhere } f
 import { loadAgents } from '../shared/agents.js';
 import { renderAttachmentChips } from '../shared/attachments.js';
 import { postInternalNote } from '../shared/comments.js';
+import {
+  clearListSkeleton, clearValueSkeletons, setDetailSkeleton, showListSkeleton, showValueSkeletons
+} from '../shared/skeleton.js';
 import { applyUnreadBadges, startMessageNotifier } from '../shared/notifications.js';
 import {
   QUEUE_PAGE_SIZE, agentNameForId, assignTicket, changeTicketStatus, clearPanelError, debounce,
@@ -704,6 +707,21 @@ function startAgentDashboard() {
     var agentQueueSeq = 0; // only the newest page request gets shown
     var agentQueueLoaded = false;
 
+    // Skeleton screens for the first load (see js/shared/skeleton.js): the
+    // detail card, the queue list and any stat that hasn't come back yet.
+    var AGENT_STAT_IDS = ['statOpen', 'statCritical', 'statSlaBreached', 'statUnassigned', 'statResolved', 'agentMineCount'];
+    function setAgentLoading(on) {
+      var listEl = document.getElementById('queueList');
+      setDetailSkeleton(document.getElementById('dashSkeleton'), on, 7);
+      if (on) {
+        showListSkeleton(listEl, 5);
+        if (!agentStats) showValueSkeletons(AGENT_STAT_IDS);
+      } else {
+        clearListSkeleton(listEl);
+        clearValueSkeletons(AGENT_STAT_IDS);
+      }
+    }
+
     function loadAgentStats() {
       fetchTicketStats(function (stats) { agentStats = stats; renderStats(); });
     }
@@ -734,6 +752,7 @@ function startAgentDashboard() {
       });
       tickets = rows;
       queueTotal = total;
+      if (!agentQueueLoaded) setAgentLoading(false);
       agentQueueLoaded = true;
 
       var detailChanged = syncAgentSelection();
@@ -780,6 +799,10 @@ function startAgentDashboard() {
     // function so the Retry button (shown on the failed-load state) can call
     // it again.
     function loadAgentQueue() {
+      if (!agentQueueLoaded) {
+        document.getElementById('queueLoadError').style.display = 'none';
+        setAgentLoading(true);
+      }
       withDirectories(function () {
         var seq = ++agentQueueSeq;
         loadAgentStats();
@@ -787,7 +810,9 @@ function startAgentDashboard() {
           if (seq === agentQueueSeq) applyAgentPage(rows, total);
         }, function (err) {
           if (err && err.status === 401 && handleAuthExpired()) return;
-          if (!agentQueueLoaded) showAgentQueueState(true);
+          if (agentQueueLoaded) return;
+          setAgentLoading(false);
+          showAgentQueueState(true);
         });
       });
     }

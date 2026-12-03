@@ -817,3 +817,35 @@ body.has-helpbot .toast-stack{bottom:96px;}
   .chat-card{height:480px;}
   .chat-bubble{max-width:85%;}
 }
+
+/* ---- Skeleton screens (js/shared/skeleton.js) ----
+   Placeholder shapes for a page's first load. Each group waits 250ms before
+   fading in, so a fast load never flashes it. */
+.sr-only{
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+  overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;
+}
+.sk{
+  display:block;max-width:100%;border-radius:6px;
+  background:linear-gradient(90deg,var(--line) 25%,var(--paper-alt) 50%,var(--line) 75%);
+  background-size:200% 100%;
+  animation:sk-shimmer 1.4s ease-in-out infinite,sk-in .3s ease .25s both;
+}
+.sk-line{height:12px;margin:0 0 9px;}
+.sk-line:last-child{margin-bottom:0;}
+.sk-line-sm{height:9px;}
+.sk-title{height:26px;margin-top:4px;}
+.sk-badge{width:84px;height:26px;border-radius:999px;flex:none;}
+.sk-chip{display:inline-block;height:26px;border-radius:999px;}
+.sk-value{display:inline-block;width:42px;height:16px;vertical-align:middle;}
+.sk-head-text{flex:1;}
+.sk-row{cursor:default;}
+.sk-row:hover{border-color:var(--line);transform:none;}
+.sk-row-main{flex:1 1 200px;min-width:0;}
+.sk-group{animation:sk-in .3s ease .25s both;}
+@keyframes sk-shimmer{from{background-position:200% 0;}to{background-position:-200% 0;}}
+@keyframes sk-in{from{opacity:0;}to{opacity:1;}}
+@media (prefers-reduced-motion:reduce){
+  .sk{animation:sk-in 0s .25s both;}
+  .sk-group{animation:sk-in 0s .25s both;}
+}
