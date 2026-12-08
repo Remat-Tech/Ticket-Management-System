@@ -35,13 +35,13 @@
 
         <div class="field" id="f-subject">
           <label for="subject">Subject</label>
-          <input type="text" id="subject" placeholder="e.g. Unable to access VPN">
+          <input type="text" id="subject" maxlength="200" placeholder="e.g. Unable to access VPN">
           <div class="err">Give the ticket a short subject.</div>
         </div>
 
         <div class="field" id="f-description">
           <label for="description">Description</label>
-          <textarea id="description" placeholder="What's happening, and what have you already tried?"></textarea>
+          <textarea id="description" maxlength="10000" placeholder="What's happening, and what have you already tried?"></textarea>
           <div class="err">Add a description of the issue.</div>
         </div>
 
@@ -70,7 +70,7 @@
           </div>
           <div class="field">
             <label for="service">Affected service <span class="opt">(optional)</span></label>
-            <input type="text" id="service" placeholder="e.g. FX trading, WhatsApp Federation">
+            <input type="text" id="service" maxlength="120" placeholder="e.g. FX trading, WhatsApp Federation">
           </div>
         </div>
 

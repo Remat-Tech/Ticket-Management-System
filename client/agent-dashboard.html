@@ -155,7 +155,7 @@
             </div>
             <div class="field" style="margin-bottom:0;">
               <label for="escalateReason">Reason</label>
-              <textarea id="escalateReason" placeholder="What's blocking this or why it needs to go up…" style="margin-bottom:14px;"></textarea>
+              <textarea id="escalateReason" maxlength="5000" placeholder="What's blocking this or why it needs to go up…" style="margin-bottom:14px;"></textarea>
             </div>
             <div class="panel-actions">
               <button class="btn-amber btn-inline" id="escalateConfirmBtn" type="button">Confirm escalate</button>
@@ -167,7 +167,7 @@
             <p class="prompt">Resolve this ticket</p>
             <div class="field" id="f-resolveSummary" style="margin-bottom:0;">
               <label for="resolveSummary">Resolution summary</label>
-              <textarea id="resolveSummary" placeholder="What fixed it? Include the steps taken so the customer and any future agent have context…" style="margin-bottom:6px;"></textarea>
+              <textarea id="resolveSummary" maxlength="5000" placeholder="What fixed it? Include the steps taken so the customer and any future agent have context…" style="margin-bottom:6px;"></textarea>
               <div class="err">Add a resolution summary before marking this ticket resolved.</div>
             </div>
             <div class="panel-actions" style="margin-top:14px;">
