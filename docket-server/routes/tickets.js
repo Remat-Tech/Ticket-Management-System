@@ -9,6 +9,7 @@ const { recordAuditLog, resolveActorName } = require('../utils/audit');
 const { notifyTicketCreated, notifyTicketResolved, notifyTicketAssigned } = require('../utils/ticket-notifications');
 const { slaFor, slaSummary, SLA_PAUSED_STATUSES, RESOLUTION_STATE_SQL } = require('../utils/sla');
 const { buildTicketFilters, scopeFor } = require('../utils/ticket-filters');
+const { ticketTextFields } = require('../utils/text-field');
 const { INCOMING_WHERE, INCOMING_REASON_SQL, WAITING_SINCE_SQL, INCOMING_ORDER_SQL } = require('../utils/incoming');
 
 const router = express.Router();
@@ -135,13 +136,18 @@ const MAX_PAGE_SIZE = 200;
 // on a customer's behalf (e.g. phone-in tickets). Agents cannot create
 // tickets at all, per the authorization matrix.
 router.post('/', requireAuth(['user', 'admin']), asyncHandler(async (req, res) => {
-  const { subject, description, category, priority, affected_service, attachments } = req.body || {};
+  const { category, priority, attachments } = req.body || {};
 
   const user_id = req.actor.role === 'user' ? req.actor.id : req.body?.user_id;
 
   if (!user_id) return res.status(400).json({ error: 'user_id is required' });
-  if (!subject || !subject.trim()) return res.status(400).json({ error: 'subject is required' });
-  if (!description || !description.trim()) return res.status(400).json({ error: 'description is required' });
+  const text = ticketTextFields(req.body, {
+    subject: { required: true },
+    description: { required: true },
+    affected_service: {}
+  });
+  if (text.error) return res.status(400).json({ error: text.error });
+  const { subject, description, affected_service } = text.values;
   if (!VALID_CATEGORIES.includes(category)) {
     return res.status(400).json({ error: `category must be one of: ${VALID_CATEGORIES.join(', ')}` });
   }
@@ -176,7 +182,7 @@ router.post('/', requireAuth(['user', 'admin']), asyncHandler(async (req, res) =
             resolution_due_at, awaiting_admin_since)
          VALUES ($1, $2, $3, $4, $5, $6, 'Created', $7, $8, $9,
                  now() + make_interval(mins => $10), now())`,
-        [id, user_id, subject.trim(), description.trim(), category, priority, affected_service || null, team, sla,
+        [id, user_id, subject, description, category, priority, affected_service, team, sla,
           resolutionMinutes]
       );
 
@@ -197,7 +203,7 @@ router.post('/', requireAuth(['user', 'admin']), asyncHandler(async (req, res) =
     action: 'ticket.created',
     entityType: 'ticket',
     entityId: id,
-    details: { subject: subject.trim(), category, priority }
+    details: { subject, category, priority }
   });
 
   notifyTicketCreated(id);
@@ -464,7 +470,7 @@ router.patch(
     if (expectedVersion === null) return res.status(400).json({ error: 'version is required' });
     if (ticket.version !== expectedVersion) return rejectStaleTicket(req, res);
 
-    const { status, resolution_summary, escalated_to, escalation_reason, suggested_agent_id } = req.body || {};
+    const { status, suggested_agent_id } = req.body || {};
     if (!status || !canTransition(ticket.status, status)) {
       return res.status(400).json({
         error: `cannot move ticket from "${ticket.status}" to "${status}"`,
@@ -481,10 +487,20 @@ router.patch(
       return res.status(403).json({ error: 'Not authorized to make this change' });
     }
 
-    if (status === 'Resolved' && (!resolution_summary || !resolution_summary.trim())) {
+    // Checked whenever they're sent, not only on the transition that needs
+    // them: the UPDATE below stores any that are present.
+    const text = ticketTextFields(req.body, {
+      resolution_summary: {},
+      escalated_to: {},
+      escalation_reason: {}
+    });
+    if (text.error) return res.status(400).json({ error: text.error });
+    const { resolution_summary, escalated_to, escalation_reason } = text.values;
+
+    if (status === 'Resolved' && !resolution_summary) {
       return res.status(400).json({ error: 'resolution_summary is required to resolve a ticket' });
     }
-    if (status === 'Escalated' && (!escalated_to || !escalation_reason || !escalation_reason.trim())) {
+    if (status === 'Escalated' && (!escalated_to || !escalation_reason)) {
       return res.status(400).json({ error: 'escalated_to and escalation_reason are both required to escalate a ticket' });
     }
 
@@ -527,7 +543,7 @@ router.patch(
              version = version + 1,
              updated_at = now()
          WHERE id = $7 AND version = $10`,
-        [status, resolution_summary || null, escalated_to || null, escalation_reason || null, status, suggestedAgentId, req.params.id,
+        [status, resolution_summary, escalated_to, escalation_reason, status, suggestedAgentId, req.params.id,
           SLA_PAUSED_STATUSES, resolutionMinutes, expectedVersion]
       );
     } catch (err) {
@@ -582,7 +598,9 @@ router.patch(
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
       return res.status(400).json({ error: 'csat_rating must be an integer 1-5' });
     }
-    const comment = (req.body && req.body.csat_comment) || null;
+    const text = ticketTextFields(req.body, { csat_comment: {} });
+    if (text.error) return res.status(400).json({ error: text.error });
+    const comment = text.values.csat_comment;
 
     let result;
     try {
