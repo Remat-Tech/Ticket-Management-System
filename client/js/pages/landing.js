@@ -1,4 +1,4 @@
-// Landing page (landing.html).
+// Landing page (index.html).
 import { showCurrentStepPill } from '../shared/step-pills.js';
 
 showCurrentStepPill();

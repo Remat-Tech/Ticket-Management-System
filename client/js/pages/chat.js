@@ -29,7 +29,7 @@ function startChatPage() {
       if (!chatActor) { window.location.href = 'admin-login.html'; return; }
     } else {
       try { chatActor = JSON.parse(localStorage.getItem('docketUser')); } catch (e) { chatActor = null; }
-      if (!chatActor) { window.location.href = 'landing.html'; return; }
+      if (!chatActor) { window.location.href = 'index.html'; return; }
     }
     var chatActorName = (chatRole === 'agent' || chatRole === 'admin') ? chatActor.name : chatActor.name.split(' ')[0];
 
