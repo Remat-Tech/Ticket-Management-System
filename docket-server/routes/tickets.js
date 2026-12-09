@@ -6,7 +6,13 @@ const { requireAuth } = require('../middleware/authenticate');
 const { requireTicketAccess } = require('../middleware/authorize');
 const { asyncHandler } = require('../utils/async-handler');
 const { recordAuditLog, resolveActorName } = require('../utils/audit');
-const { notifyTicketCreated, notifyTicketResolved, notifyTicketAssigned } = require('../utils/ticket-notifications');
+const {
+  notifyTicketCreated,
+  notifyTicketResolved,
+  notifyTicketAssigned,
+  notifyAdminsTicketCreated,
+  notifyAdminsTicketEscalated
+} = require('../utils/ticket-notifications');
 const { slaFor, slaSummary, SLA_PAUSED_STATUSES, RESOLUTION_STATE_SQL } = require('../utils/sla');
 const { buildTicketFilters, scopeFor } = require('../utils/ticket-filters');
 const { ticketTextFields } = require('../utils/text-field');
@@ -207,6 +213,7 @@ router.post('/', requireAuth(['user', 'admin']), asyncHandler(async (req, res) =
   });
 
   notifyTicketCreated(id);
+  notifyAdminsTicketCreated(id);
 
   res.status(201).json(await ticketWithComments(id, req.actor));
 }));
@@ -552,10 +559,11 @@ router.patch(
     }
     if (result.rowCount === 0) return rejectStaleTicket(req, res);
 
+    const actorName = await resolveActorName(req.actor);
     recordAuditLog({
       actorType: req.actor.role,
       actorId: req.actor.id,
-      actorName: await resolveActorName(req.actor),
+      actorName,
       action: 'ticket.status_changed',
       entityType: 'ticket',
       entityId: req.params.id,
@@ -571,6 +579,7 @@ router.patch(
     // "Completed" from the customer's side is Resolved — Closed is their own
     // confirm-fix click, so emailing them about it would be redundant.
     if (status === 'Resolved') notifyTicketResolved(req.params.id);
+    if (status === 'Escalated') notifyAdminsTicketEscalated(req.params.id, actorName);
 
     res.json(await ticketWithComments(req.params.id, req.actor));
   })
