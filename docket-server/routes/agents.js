@@ -10,15 +10,28 @@ const router = express.Router();
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VALID_CREATED_BY = ['seed', 'self-signup', 'admin'];
+const AVAILABILITY = ['available', 'away'];
 
 // GET /api/agents
 // Any signed-in actor: the portal, agent console and admin console all map
 // assigned_agent_id to a display name from this list. Only admins get the
-// full rows (email, created_by) — everyone else just needs id + name.
+// full rows (email, created_by) plus open_tickets, how many tickets each
+// agent holds that aren't Resolved or Closed, for the assign list (#89).
+// Everyone else gets id, name and availability: the agent console reads its
+// own availability from here, and marks away agents when escalating.
 router.get('/', requireAuth(), async (req, res) => {
   try {
-    const columns = req.actor.role === 'admin' ? '*' : 'id, full_name';
-    const result = await db.query(`SELECT ${columns} FROM agents ORDER BY full_name ASC`);
+    const sql = req.actor.role === 'admin'
+      ? `SELECT a.*, COALESCE(o.n, 0)::int AS open_tickets
+         FROM agents a
+         LEFT JOIN (
+           SELECT assigned_agent_id, COUNT(*) AS n FROM tickets
+           WHERE assigned_agent_id IS NOT NULL AND status NOT IN ('Resolved', 'Closed')
+           GROUP BY assigned_agent_id
+         ) o ON o.assigned_agent_id = a.id
+         ORDER BY a.full_name ASC`
+      : 'SELECT id, full_name, availability FROM agents ORDER BY full_name ASC';
+    const result = await db.query(sql);
     res.json(result.rows);
   } catch (err) {
     console.error('GET /api/agents error:', err);
@@ -133,6 +146,45 @@ router.post('/', asyncHandler(async (req, res) => {
     console.error('POST /api/agents error:', err);
     res.status(500).json({ error: 'failed to save agent' });
   }
+}));
+
+// PATCH /api/agents/:id/availability
+// body: { availability: 'available' | 'away' }
+// An agent may change their own; an admin may change anyone's. Tickets the
+// agent already holds stay with them; an away agent just can't be given
+// new ones (see PATCH /api/tickets/:id/assign).
+router.patch('/:id/availability', requireAuth(['agent', 'admin']), asyncHandler(async (req, res) => {
+  if (req.actor.role === 'agent' && req.actor.id !== req.params.id) {
+    return res.status(403).json({ error: 'you can only change your own availability' });
+  }
+  const availability = req.body && req.body.availability;
+  if (!AVAILABILITY.includes(availability)) {
+    return res.status(400).json({ error: `availability must be one of: ${AVAILABILITY.join(', ')}` });
+  }
+
+  const before = await db.query('SELECT availability FROM agents WHERE id = $1', [req.params.id]);
+  if (!before.rows[0]) return res.status(404).json({ error: 'not found' });
+  const previous = before.rows[0].availability;
+
+  const result = await db.query(
+    'UPDATE agents SET availability = $1 WHERE id = $2 RETURNING id, full_name, availability',
+    [availability, req.params.id]
+  );
+  if (!result.rows[0]) return res.status(404).json({ error: 'not found' });
+
+  if (previous !== availability) {
+    recordAuditLog({
+      actorType: req.actor.role,
+      actorId: req.actor.id,
+      actorName: await resolveActorName(req.actor),
+      action: 'agent.availability_changed',
+      entityType: 'agent',
+      entityId: req.params.id,
+      details: { from: previous, to: availability }
+    });
+  }
+
+  res.json(result.rows[0]);
 }));
 
 // GET /api/agents/:id/tickets — tickets currently assigned to this agent.
