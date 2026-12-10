@@ -1,7 +1,7 @@
 // Agent dashboard page (agent-dashboard.html).
 import { escapeHtml } from '../shared/config.js';
 import { clearSession, handleAuthExpired, readSession, wireSignOutEverywhere } from '../shared/session.js';
-import { loadAgents } from '../shared/agents.js';
+import { isAway, loadAgents, setAgentAvailability } from '../shared/agents.js';
 import { renderAttachmentChips } from '../shared/attachments.js';
 import { postInternalNote } from '../shared/comments.js';
 import {
@@ -45,6 +45,33 @@ function startAgentDashboard() {
     }
     document.getElementById('agentLogoutBtn').addEventListener('click', agentSignOut);
     wireSignOutEverywhere('agentSignOutAllBtn', agentSignOut);
+
+    // ---- Availability (#89) ----
+    // Away means admins can't assign this agent new tickets; ones already
+    // held stay put. Read from the agent directory once it has loaded.
+    var availabilityValue = document.getElementById('agentAvailability');
+    var availabilityBtn = document.getElementById('agentAvailabilityBtn');
+    function myAvailability() {
+      var me = loadAgents().filter(function (a) { return a.id === agent.id; })[0];
+      return me ? me.availability : null;
+    }
+    function renderAvailability() {
+      var current = myAvailability();
+      if (!current) return;
+      var away = current === 'away';
+      availabilityValue.className = 'availability-chip' + (away ? ' away' : '');
+      availabilityValue.textContent = away ? 'Away' : 'Available';
+      availabilityBtn.textContent = away ? "I'm back" : 'Set me as away';
+      availabilityBtn.style.display = '';
+    }
+    availabilityBtn.addEventListener('click', function () {
+      var next = myAvailability() === 'away' ? 'available' : 'away';
+      availabilityBtn.disabled = true;
+      setAgentAvailability(agent.id, next)
+        .then(renderAvailability)
+        .catch(function (err) { alert(err.message || 'Unable to change your availability.'); })
+        .finally(function () { availabilityBtn.disabled = false; });
+    });
 
     // Tickets are fetched from the API at the bottom of this block; the old
     // localStorage read (and the backfill defaults it needed for records
@@ -277,8 +304,9 @@ function startAgentDashboard() {
       // the name shown as the label.
       loadAgents().filter(function (a) { return a.id !== agent.id; }).forEach(function (a) {
         var opt = document.createElement('option');
-        opt.value = a.id; opt.textContent = a.name;
-        if (a.id === t.assignedAgentId) opt.selected = true;
+        opt.value = a.id; opt.textContent = a.name + (isAway(a) ? ' (away)' : '');
+        opt.disabled = isAway(a);
+        if (a.id === t.assignedAgentId && !opt.disabled) opt.selected = true;
         reassignSelect.appendChild(opt);
       });
       reassignNote.value = '';
@@ -297,10 +325,13 @@ function startAgentDashboard() {
       // admin-only) — escalating just picks who it should go to next, and
       // the admin console's reassign dropdown pre-fills from this same
       // choice (suggested_agent_id) instead of showing a blank one.
+      // Away agents come last and are marked (#89). They stay selectable so
+      // an agent can still escalate when everyone else is away; the admin
+      // can't assign to them and picks someone else.
       var otherAgents = loadAgents().filter(function (a) { return a.id !== agent.id; });
-      otherAgents.forEach(function (a) {
+      otherAgents.filter(function (a) { return !isAway(a); }).concat(otherAgents.filter(isAway)).forEach(function (a) {
         var opt = document.createElement('option');
-        opt.value = a.id; opt.textContent = a.name;
+        opt.value = a.id; opt.textContent = a.name + (isAway(a) ? ' (away)' : '');
         escalateSelect.appendChild(opt);
       });
       if (!otherAgents.length) {
@@ -804,6 +835,7 @@ function startAgentDashboard() {
         setAgentLoading(true);
       }
       withDirectories(function () {
+        renderAvailability();
         var seq = ++agentQueueSeq;
         loadAgentStats();
         fetchTicketsWithRetry(agentQueueQuery(), function (rows, total) {

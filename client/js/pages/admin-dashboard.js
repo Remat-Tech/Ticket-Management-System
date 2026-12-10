@@ -1,7 +1,7 @@
 // Admin dashboard page (admin-dashboard.html).
 import { API_BASE, escapeHtml } from '../shared/config.js';
 import { authHeaders, clearSession, handleAuthExpired, readSession, wireSignOutEverywhere } from '../shared/session.js';
-import { loadAgents, refreshAgentDirectory } from '../shared/agents.js';
+import { isAway, loadAgents, refreshAgentDirectory, setAgentAvailability } from '../shared/agents.js';
 import { downloadReportFile, renderAttachmentChips } from '../shared/attachments.js';
 import { postInternalNote } from '../shared/comments.js';
 import {
@@ -143,30 +143,73 @@ function startAdminDashboard() {
     }
 
     var adminAssignPanel = document.getElementById('adminAssignPanel');
-    var adminAssignSelect = document.getElementById('adminAssignSelect');
+    var adminAssignList = document.getElementById('adminAssignList');
     var adminAssignNote = document.getElementById('adminAssignNote');
 
+    function checkedAssignValue() {
+      var checked = adminAssignList.querySelector('input[name="adminAssignAgent"]:checked');
+      return checked ? checked.value : null; // '' is Unassigned; null is nothing picked
+    }
+
+    // One row per agent: name, open tickets and availability (#89). Away
+    // agents are greyed out and can't be picked (the server refuses them
+    // too). `selectedId` is the row to check: '' for Unassigned.
+    function renderAssignList(t, selectedId) {
+      adminAssignList.innerHTML = '';
+      function addOption(value, nameText, agent) {
+        var away = isAway(agent);
+        var row = document.createElement('label');
+        row.className = 'assign-option' + (away ? ' is-away' : '');
+        var input = document.createElement('input');
+        input.type = 'radio';
+        input.name = 'adminAssignAgent';
+        input.value = value;
+        input.disabled = away;
+        input.checked = !away && value === selectedId;
+        var name = document.createElement('span');
+        name.className = 'assign-name';
+        name.textContent = nameText;
+        row.appendChild(input);
+        row.appendChild(name);
+        if (agent) {
+          var load = document.createElement('span');
+          load.className = 'assign-load';
+          load.textContent = agent.openTickets === null ? '' : agent.openTickets + ' open';
+          var status = document.createElement('span');
+          status.className = 'availability-chip' + (away ? ' away' : '');
+          status.textContent = away ? 'Away' : 'Available';
+          row.appendChild(load);
+          row.appendChild(status);
+          if (away) row.title = agent.name + " is away and can't be assigned tickets.";
+        }
+        adminAssignList.appendChild(row);
+      }
+      addOption('', 'Unassigned', null);
+      loadAgents().forEach(function (a) {
+        var label = a.name;
+        if (a.id === t.assignedAgentId) label += ' (current)';
+        else if (a.id === t.suggestedAgentId) label += ' (suggested)';
+        addOption(a.id, label, a);
+      });
+    }
+
     function openAdminAssignPanel(t) {
-      adminAssignSelect.innerHTML = '';
       // An escalating agent's suggested_agent_id (see openEscalatePanel)
       // pre-selects while the escalation still waits for an admin, or when
       // the ticket has no assignee; otherwise the current assignee does.
-      var preselectId = (t.awaitingAdminSince && t.suggestedAgentId) || t.assignedAgentId || t.suggestedAgentId;
-      var unassignedOpt = document.createElement('option');
-      unassignedOpt.value = '';
-      unassignedOpt.textContent = 'Unassigned';
-      if (!preselectId) unassignedOpt.selected = true;
-      adminAssignSelect.appendChild(unassignedOpt);
-      // Option values are agent ids — what PATCH /assign takes — labelled by name.
-      loadAgents().forEach(function (a) {
-        var opt = document.createElement('option');
-        opt.value = a.id; opt.textContent = a.name + (a.id === t.suggestedAgentId && a.id !== t.assignedAgentId ? ' (suggested)' : '');
-        if (a.id === preselectId) opt.selected = true;
-        adminAssignSelect.appendChild(opt);
-      });
+      // An away agent is never pre-selected, so nothing is checked then.
+      var preselectId = (t.awaitingAdminSince && t.suggestedAgentId) || t.assignedAgentId || t.suggestedAgentId || '';
+      renderAssignList(t, preselectId);
       adminAssignNote.value = '';
       clearPanelError(adminAssignPanel);
       adminAssignPanel.style.display = 'block';
+      // Open counts and availability can have changed since the page loaded;
+      // fetch them again and redraw, keeping whatever the admin has picked.
+      refreshAgentDirectory(function () {
+        if (adminAssignPanel.style.display !== 'block' || !currentAdminTicket() || currentAdminTicket().id !== t.id) return;
+        var picked = checkedAssignValue();
+        renderAssignList(t, picked === null ? preselectId : picked);
+      });
     }
     function closeAdminAssignPanel() { adminAssignPanel.style.display = 'none'; }
 
@@ -180,7 +223,8 @@ function startAdminDashboard() {
     document.getElementById('adminAssignConfirmBtn').addEventListener('click', function () {
       var t = currentAdminTicket();
       if (!t) return;
-      var toId = adminAssignSelect.value; // '' means the Unassigned option was picked
+      var toId = checkedAssignValue(); // '' means the Unassigned option was picked
+      if (toId === null) { showPanelError(adminAssignPanel, 'Choose an agent, or Unassigned.'); return; }
       // Confirming the same agent is a no-op, except on an escalation still
       // waiting for an admin: keeping it with that agent routes it, and
       // takes it off the Incoming tab.
@@ -215,6 +259,10 @@ function startAdminDashboard() {
           return;
         }
         showPanelError(adminAssignPanel, err.message || 'Unable to update the assignment.');
+        // e.g. the agent went away after the list was drawn: show that now.
+        refreshAgentDirectory(function () {
+          if (adminAssignPanel.style.display === 'block') renderAssignList(t, checkedAssignValue() || '');
+        });
       });
     });
 
@@ -971,10 +1019,22 @@ function startAdminDashboard() {
           '</div>' +
           '<div class="history-meta">' +
             '<span class="history-chip">' + escapeHtml(a.email) + '</span>' +
-            '<span class="history-chip">' + escapeHtml(ticketCountFor(a.id)) + ' assigned</span>' +
+            '<span class="history-chip">' + escapeHtml(a.openTickets === null ? ticketCountFor(a.id) + ' assigned' : a.openTickets + ' open') + '</span>' +
             '<span class="history-chip">' + sourceLabel + '</span>' +
+            '<span class="availability-chip' + (isAway(a) ? ' away' : '') + '">' + (isAway(a) ? 'Away' : 'Available') + '</span>' +
+            '<button class="btn-ghost btn-availability js-availability" type="button">' + (isAway(a) ? 'Mark available' : 'Mark away') + '</button>' +
             '<button class="btn-ghost btn-danger btn-small" type="button">Remove</button>' +
           '</div>';
+        row.querySelector('.js-availability').addEventListener('click', function () {
+          var btn = this;
+          btn.disabled = true;
+          setAgentAvailability(a.id, isAway(a) ? 'available' : 'away')
+            .then(function () { renderAgentDirectory(); })
+            .catch(function (err) {
+              btn.disabled = false;
+              alert(err.message || 'Unable to change availability.');
+            });
+        });
         row.querySelector('.btn-danger').addEventListener('click', function () {
           var assigned = ticketCountFor(a.id);
           var msg = 'Remove ' + a.name + ' (' + a.email + ')? They will no longer be able to sign in.' +

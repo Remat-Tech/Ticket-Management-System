@@ -393,8 +393,14 @@ router.patch('/:id/assign', requireAuth(['admin']), asyncHandler(async (req, res
   const assignedAgentId = req.body && req.body.assigned_agent_id ? req.body.assigned_agent_id : null;
 
   if (assignedAgentId) {
-    const agentResult = await db.query('SELECT id FROM agents WHERE id = $1', [assignedAgentId]);
-    if (!agentResult.rows[0]) return res.status(404).json({ error: 'assigned_agent_id does not exist' });
+    const agentResult = await db.query('SELECT id, availability FROM agents WHERE id = $1', [assignedAgentId]);
+    const target = agentResult.rows[0];
+    if (!target) return res.status(404).json({ error: 'assigned_agent_id does not exist' });
+    // An away agent can't be given a ticket (#89), and that includes keeping
+    // an escalated one with them: it has to go to someone available.
+    if (target.availability === 'away') {
+      return res.status(409).json({ error: "This agent is away and can't be assigned tickets." });
+    }
   }
 
   let newStatus = ticket.status;
