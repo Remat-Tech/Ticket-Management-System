@@ -136,7 +136,7 @@ a.topbar-cta:hover{background:var(--ink);color:#fff;}
 
 .btn-danger{border-color:#B14A1F;color:#B14A1F;}
 .btn-danger:hover{background:#B14A1F;color:#fff;}
-.btn-danger.btn-small{padding:5px 12px;font-size:11.5px;}
+.btn-danger.btn-small,.btn-availability{padding:5px 12px;font-size:11.5px;}
 .btn-ghost:focus-visible{outline:2px solid var(--blue-2);outline-offset:2px;}
 .btn-logout{border-color:var(--line);color:var(--muted);}
 .btn-logout:hover{background:#B14A1F;border-color:#B14A1F;color:#fff;}
@@ -433,6 +433,31 @@ h1.display{
 .inline-panel .field.invalid textarea{border-color:#B14A1F;}
 .inline-panel .panel-actions{display:flex;gap:10px;flex-wrap:wrap;}
 .inline-panel .panel-actions .btn-amber.btn-inline,.inline-panel .panel-actions .btn-ghost.btn-inline{margin-top:0;}
+
+/* Admin assign list (#89): one row per agent with open count and availability. */
+.field-label{display:block;font-size:12.5px;font-weight:600;margin:0 0 7px;}
+.assign-list{
+  display:flex;flex-direction:column;max-height:280px;overflow-y:auto;
+  border:1px solid var(--line);border-radius:10px;background:var(--paper-alt);
+}
+.assign-option{
+  display:flex;align-items:center;gap:10px;padding:10px 14px;margin:0;
+  font-size:14px;font-weight:500;cursor:pointer;border-bottom:1px solid var(--line);
+}
+.assign-option:last-child{border-bottom:0;}
+.assign-option:hover{background:var(--white);}
+.assign-option:has(input:checked){background:var(--white);box-shadow:inset 3px 0 0 var(--ink);}
+.assign-option:has(input:focus-visible){outline:2px solid var(--blue-2);outline-offset:-2px;}
+.assign-option input{margin:0;flex:none;}
+.assign-option .assign-name{flex:1;min-width:0;overflow-wrap:anywhere;}
+.assign-option .assign-load{font-size:12px;color:var(--muted);white-space:nowrap;}
+.assign-option.is-away{cursor:not-allowed;color:var(--muted);}
+.assign-option.is-away:hover{background:none;}
+.availability-chip{
+  font-size:11px;font-weight:600;border-radius:999px;padding:3px 10px;white-space:nowrap;
+  border:1px solid #138A3E;color:#0E6B30;background:#E9F6EE;
+}
+.availability-chip.away{border-color:var(--line);color:var(--muted);background:var(--paper);}
 
 /* ---- Portal layout: profile sidebar + main column ---- */
 .portal-grid{

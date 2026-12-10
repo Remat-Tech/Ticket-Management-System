@@ -20,8 +20,33 @@ export function loadAgents() {
   return agentDirectoryCache;
 }
 
+// availability is 'available' or 'away' (#89). openTickets (assigned and not
+// Resolved/Closed) only comes back for admins; it's null for everyone else.
 export function normalizeAgent(a) {
-  return { id: a.id, name: a.full_name, email: a.email, createdAt: a.created_at, createdBy: a.created_by };
+  return {
+    id: a.id, name: a.full_name, email: a.email, createdAt: a.created_at, createdBy: a.created_by,
+    availability: a.availability || 'available',
+    openTickets: typeof a.open_tickets === 'number' ? a.open_tickets : null
+  };
+}
+
+export function isAway(agent) {
+  return !!agent && agent.availability === 'away';
+}
+
+// PATCH /api/agents/:id/availability. Agents change their own; admins anyone's.
+export function setAgentAvailability(agentId, availability) {
+  return fetch(API_BASE + '/api/agents/' + encodeURIComponent(agentId) + '/availability', {
+    method: 'PATCH',
+    headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+    body: JSON.stringify({ availability: availability })
+  }).then(function (response) {
+    return response.json().catch(function () { return {}; }).then(function (data) {
+      if (!response.ok) throw new Error(data.error || 'Unable to change availability.');
+      agentDirectoryCache.forEach(function (a) { if (a.id === agentId) a.availability = data.availability; });
+      return data;
+    });
+  });
 }
 
 export function refreshAgentDirectory(onDone, onError) {
