@@ -6,10 +6,13 @@
 //     and tells the customer their ticket now has an agent on it
 //   - notifyAdminsTicketCreated / notifyAdminsTicketEscalated: tell every
 //     admin about a new or escalated ticket (ADMIN_TICKET_EMAILS=off stops both)
+//   - sendTicketAutoClosed: the customer never confirmed or reopened a
+//     Resolved ticket, so utils/auto-close.js closed it; asks for a rating
 //
-// All are fire-and-forget: the ticket change is already committed by the
-// time they run, so a Resend outage is logged, never turned into a failed
-// request (the customer would retry and create a duplicate ticket).
+// The notify* ones are fire-and-forget: the ticket change is already
+// committed by the time they run, so a Resend outage is logged, never turned
+// into a failed request (the customer would retry and create a duplicate
+// ticket).
 
 const db = require('../db/connection');
 const { sendEmail, escapeHtml, appLink, greetingFor, buttonHtml, detailRowsHtml, quoteHtml, MUTED } = require('./email');
@@ -87,6 +90,36 @@ async function sendTicketResolved(ticketId) {
       quoteHtml(summary) +
       `<p>If that fixed it, please confirm in your portal so we can close the ticket. If not, you can reopen it from the same page.</p>` +
       portalLinkHtml('Open your portal')
+  });
+}
+
+// Sent by utils/auto-close.js once a ticket has sat Resolved for `days`
+// days. Links straight to the ticket in the portal, where the rating form
+// shows on a Closed, unrated ticket. Awaited by the caller, which logs a
+// failure, so a pass doesn't race ahead of its own emails.
+async function sendTicketAutoClosed(ticketId, days) {
+  const t = await loadTicketWithRequester(ticketId);
+  if (!t || !t.requester_email) return;
+
+  const url = appLink(`portal.html?ticket=${encodeURIComponent(t.id)}`);
+  const waited = `${days} day${days === 1 ? '' : 's'}`;
+  const lead = `We marked your ticket ${t.id} ("${t.subject}") resolved and hadn't heard back in ${waited}, so we've closed it.`;
+  const rate = 'How did we do? You can rate the support you got on this ticket.';
+  const again = "If the problem comes back, please open a new ticket and we'll pick it up from there.";
+
+  await sendEmail({
+    to: t.requester_email,
+    subject: `[${t.id}] Closed: ${t.subject}`,
+    text:
+      `${greetingFor(t.requester_name)}\n\n${lead}\n\n${rate}` +
+      (url ? `\n\nRate this ticket: ${url}` : '') +
+      `\n\n${again}`,
+    html:
+      `<p>${escapeHtml(greetingFor(t.requester_name))}</p>` +
+      `<p>${escapeHtml(lead)}</p>` +
+      `<p>${escapeHtml(rate)}</p>` +
+      (url ? buttonHtml(url, 'Rate this ticket') : '') +
+      `<p>${escapeHtml(again)}</p>`
   });
 }
 
@@ -293,6 +326,7 @@ module.exports = {
   notifyAdminsTicketCreated: (ticketId) => fireAndForget('admin-ticket-created', sendAdminsTicketCreated, ticketId),
   notifyAdminsTicketEscalated: (ticketId, escalatedBy) =>
     fireAndForget('admin-ticket-escalated', sendAdminsTicketEscalated, ticketId, escalatedBy),
+  sendTicketAutoClosed,
   // Exported for tests.
   sendAdminsTicketCreated,
   sendAdminsTicketEscalated
