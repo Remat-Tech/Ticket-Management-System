@@ -23,5 +23,6 @@ Object.assign(process.env, {
   SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
   SUPABASE_STORAGE_BUCKET: 'test-attachments',
   MESSAGE_REMINDER_MINUTES: '0',
+  AUTO_CLOSE_DAYS: '0',
   DOTENV_CONFIG_QUIET: 'true'
 });

@@ -24,6 +24,9 @@ if (dash) {
   // ticket itself is read back from the API rather than passed through
   // localStorage.
   var latestTicketId = localStorage.getItem('docketLatestTicketId');
+  // portal.html?ticket=<id> (used by emails, e.g. the auto-close one that
+  // asks for a rating) opens that ticket instead.
+  var linkedTicketId = new URLSearchParams(window.location.search).get('ticket');
   var latest = null;
   var all = [];
 
@@ -159,7 +162,9 @@ if (dash) {
     if (notifyBanner) {
       var bannerText = notifyBanner.querySelector('p');
       if (t.status === 'Closed') {
-        bannerText.innerHTML = 'You confirmed the fix for <strong id="dashEmail">' + escapeHtml(t.email) + '</strong> — this ticket is closed.';
+        // Not "you confirmed the fix": an admin or the auto-close job
+        // (AUTO_CLOSE_DAYS) can close a Resolved ticket too.
+        bannerText.innerHTML = 'This ticket is closed. Updates for it went to <strong id="dashEmail">' + escapeHtml(t.email) + '</strong>.';
       } else if (t.status === 'Reopened') {
         bannerText.innerHTML = 'You reopened this ticket — <strong id="dashEmail">' + escapeHtml(t.email) + '</strong> has been notified.';
       } else {
@@ -462,10 +467,17 @@ if (dash) {
     }
     if (empty) empty.style.display = 'none';
     dash.style.display = '';
-    // Prefer the ticket just created; otherwise the newest, since the API
-    // already returns them ordered by created_at DESC.
-    latest = all.filter(function (t) { return t.id === latestTicketId; })[0] || all[0];
+    // Prefer a ticket named in the link, then the one just created; otherwise
+    // the newest, since the API already returns them ordered by created_at DESC.
+    var linked = linkedTicketId && all.filter(function (t) { return t.id === linkedTicketId; })[0];
+    latest = linked || all.filter(function (t) { return t.id === latestTicketId; })[0] || all[0];
     showTicketDetails(latest);
+    // A linked Closed ticket isn't in the default Open tab: switch to Closed
+    // so its row is in the list too.
+    if (linked && linked.status === 'Closed') {
+      var closedTab = document.querySelector('.portal-tab[data-portal-tab="closed"]');
+      if (closedTab) { closedTab.click(); return; }
+    }
     renderHistoryList();
   }
 

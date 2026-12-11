@@ -19,6 +19,7 @@ async function setUp() {
   }
   app.locals.ready = true;
   require('./utils/message-reminders').startMessageReminders();
+  require('./utils/auto-close').startAutoClose();
   require('./utils/rate-limit-store').startRateLimitCleanup();
   require('./utils/audit').startAuditRetention();
 }
