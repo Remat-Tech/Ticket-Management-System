@@ -16,10 +16,10 @@
     "migrate-to-postgres": "node db/migrate-to-postgres.js"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.121.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
-    "docx": "^9.16.2",
+    "docx": "^9.21.0",
     "dotenv": "^18.0.10",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.6",
